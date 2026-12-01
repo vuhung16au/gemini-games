@@ -262,7 +262,7 @@ describe('Solitaire Klondike engine', () => {
     // Waste-to-tableau move (spades-6 onto hearts-7) & tableau-to-tableau
     const w2t = moveCards(
       { ...custom, waste: [card('spades', 6)] },
-      { zone: 'waste', cardIndex: 0 },
+      { zone: 'waste', pileIndex: 0, cardIndex: 0 },
       { zone: 'tableau', pileIndex: 0 },
     );
     expect(w2t.moved).toBe(true);
@@ -297,5 +297,113 @@ describe('Solitaire Klondike engine', () => {
       tableau: [[card('hearts', 1)], [], [], [], [], [], []],
     });
     expect(autoStep.moved).toBe(true);
+  });
+
+  it('covers all Klondike hint branches, tutorial hints, and null storage', () => {
+    const base: GameState = {
+      stock: [],
+      waste: [],
+      foundations: [[], [], [], []],
+      tableau: [[], [], [], [], [], [], []],
+      drawMode: 1,
+      score: 0,
+      moves: 0,
+      elapsedSeconds: 0,
+      status: 'WON',
+      isTutorial: false,
+      tutorialStep: 0,
+      tutorialCompleted: false,
+      history: [],
+    };
+    // Non-playing status returns null
+    expect(findBestHint(base)).toBeNull();
+
+    // Tutorial hints for steps 0, 1, 2
+    const tut0 = createTutorialState();
+    expect(findBestHint(tut0)?.reason).toContain('Foundation');
+    const tut1: GameState = {
+      ...tut0,
+      tutorialStep: 1,
+      tableau: [[card('hearts', 6)], [card('spades', 7)], [], [], [], [], []],
+    };
+    expect(findBestHint(tut1)?.reason).toContain('6♥');
+    const tut2: GameState = {
+      ...tut0,
+      tutorialStep: 2,
+      tableau: [[card('spades', 13)], [], [], [], [], [], []],
+    };
+    expect(findBestHint(tut2)?.reason).toContain('K♠');
+
+    // Waste to foundation
+    expect(
+      findBestHint({
+        ...base,
+        status: 'PLAYING',
+        waste: [card('spades', 1)],
+      })?.reason,
+    ).toContain('Foundation');
+
+    // Uncover face-down tableau card
+    expect(
+      findBestHint({
+        ...base,
+        status: 'PLAYING',
+        tableau: [
+          [card('clubs', 9, false), card('hearts', 6, true)],
+          [card('spades', 7, true)],
+          [],
+          [],
+          [],
+          [],
+          [],
+        ],
+      })?.reason,
+    ).toContain('Uncover');
+
+    // Move King stack uncovering face-down card to empty column
+    expect(
+      findBestHint({
+        ...base,
+        status: 'PLAYING',
+        tableau: [
+          [card('clubs', 9, false), card('spades', 13, true)],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+        ],
+      })?.reason,
+    ).toContain('Uncover');
+
+    // Waste to tableau
+    expect(
+      findBestHint({
+        ...base,
+        status: 'PLAYING',
+        waste: [card('hearts', 6)],
+        tableau: [[card('spades', 7)], [], [], [], [], [], []],
+      })?.reason,
+    ).toContain('Waste');
+
+    // Recycle waste when stock is empty, and null when nothing left
+    expect(
+      findBestHint({
+        ...base,
+        status: 'PLAYING',
+        waste: [card('hearts', 10)],
+      })?.type,
+    ).toBe('draw');
+    expect(findBestHint({ ...base, status: 'PLAYING' })).toBeNull();
+
+    // Null storage fallback
+    expect(loadSaveData(null).drawMode).toBe(1);
+    expect(() =>
+      saveSaveData(
+        { gamesWon: 0, bestScore: 0, bestTimeSeconds: null, drawMode: 1, muted: false },
+        null,
+      ),
+    ).not.toThrow();
   });
 });

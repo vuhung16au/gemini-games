@@ -3,6 +3,7 @@ import {
   checkGroundCollision,
   checkPipeCollision,
   circleIntersectsAABB,
+  getPipeAABBs,
 } from '../collision';
 import {
   BIRD_HITBOX_RADIUS,
@@ -74,5 +75,25 @@ describe('collision', () => {
   it('detects ground collision at PLAYABLE_HEIGHT', () => {
     expect(checkGroundCollision(makeBird(PLAYABLE_HEIGHT - BIRD_HITBOX_RADIUS - 1))).toBe(false);
     expect(checkGroundCollision(makeBird(PLAYABLE_HEIGHT - BIRD_HITBOX_RADIUS))).toBe(true);
+  });
+
+  it('omits top or bottom pipe AABBs when gap reaches playable edges', () => {
+    const topEdgePipe: PipePair = {
+      id: 2,
+      x: 100,
+      gapY: 40,
+      gapHeight: 100, // topPipeBottom = -10 (no top cap or shaft)
+      passed: false,
+    };
+    expect(getPipeAABBs(topEdgePipe)).toHaveLength(2);
+
+    const bottomEdgePipe: PipePair = {
+      id: 3,
+      x: 100,
+      gapY: PLAYABLE_HEIGHT - 20,
+      gapHeight: 100, // bottomPipeTop = PLAYABLE_HEIGHT + 30 (no bottom cap or shaft)
+      passed: false,
+    };
+    expect(getPipeAABBs(bottomEdgePipe)).toHaveLength(2);
   });
 });

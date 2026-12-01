@@ -97,7 +97,84 @@ describe('Minesweeper Engine', () => {
       difficulty: 'easy',
       muted: false,
     });
+    expect(loadMinesweeperSave(null).difficulty).toBe('easy');
+    expect(() =>
+      saveMinesweeperData({ bestTimes: {}, difficulty: 'easy', muted: false }, null),
+    ).not.toThrow();
 
     void indexOf;
+  });
+
+  it('covers all Minesweeper hint branches, winning, and chord explosion', () => {
+    // 1. Flag hint: unflagged neighbors + flagged === adjacentMines
+    const base = createMinesweeperState(clampCustomConfig(3, 3, 1));
+    base.minesPlaced = true;
+    base.cells[0].hasMine = true;
+    base.cells[1].revealed = true;
+    base.cells[1].adjacentMines = 1;
+    for (let i = 2; i < base.cells.length; i++) {
+      base.cells[i].revealed = true;
+    }
+    const flagHint = getMinesweeperHint(base);
+    expect(flagHint).toEqual({
+      row: 0,
+      col: 0,
+      action: 'flag',
+      message: expect.stringContaining('flag'),
+    });
+
+    // 2. Safe reveal hint when all adjacent mines are flagged
+    const s2 = createMinesweeperState(clampCustomConfig(3, 3, 1));
+    s2.minesPlaced = true;
+    s2.cells[0].hasMine = true;
+    s2.cells[0].flagged = true;
+    s2.cells[1].revealed = true;
+    s2.cells[1].adjacentMines = 1;
+    const revealHint = getMinesweeperHint(s2);
+    expect(revealHint?.action).toBe('reveal');
+
+    // 3. Fallback safe cell hint when no revealed numbered cell has hidden unflagged neighbors
+    const s3 = createMinesweeperState(clampCustomConfig(3, 3, 1));
+    s3.minesPlaced = true;
+    s3.cells[0].hasMine = true;
+    const fallbackHint = getMinesweeperHint(s3);
+    expect(fallbackHint?.action).toBe('reveal');
+
+    // 4. All remaining hidden cells are mines -> null hint
+    const s4 = createMinesweeperState(clampCustomConfig(3, 3, 1));
+    s4.minesPlaced = true;
+    s4.cells[0].hasMine = true;
+    for (let i = 1; i < s4.cells.length; i++) {
+      s4.cells[i].revealed = true;
+    }
+    expect(getMinesweeperHint(s4)).toBeNull();
+
+    // 5. Won/lost status returns null hint; chord on wrong flag explodes
+    const s5 = createMinesweeperState(clampCustomConfig(3, 3, 1));
+    s5.status = 'playing';
+    s5.minesPlaced = true;
+    s5.cells[0].hasMine = true;
+    s5.cells[1].revealed = true;
+    s5.cells[1].adjacentMines = 1;
+    s5.cells[2].flagged = true; // wrong flag!
+    const chordBoom = chordCell(s5, 0, 1);
+    expect(chordBoom.exploded).toBe(true);
+    expect(chordBoom.state.status).toBe('lost');
+    expect(getMinesweeperHint(chordBoom.state)).toBeNull();
+
+    // 6. Win condition on revealing final safe cell
+    const s6 = createMinesweeperState(clampCustomConfig(5, 5, 1));
+    s6.status = 'playing';
+    s6.minesPlaced = true;
+    s6.cells[0].hasMine = true;
+    for (let i = 1; i < s6.cells.length - 1; i++) {
+      s6.cells[i].revealed = true;
+    }
+    s6.revealedSafeCount = s6.totalSafeCells - 1;
+    const lastCell = s6.cells[s6.cells.length - 1];
+    const winRes = revealCell(s6, lastCell.row, lastCell.col);
+    expect(winRes.won).toBe(true);
+    expect(winRes.state.status).toBe('won');
+    expect(getMinesweeperHint(winRes.state)).toBeNull();
   });
 });

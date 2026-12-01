@@ -193,4 +193,56 @@ describe('Battle City (1985) Engine', () => {
     expect(state.players[0].lives).toBeGreaterThanOrEqual(3);
     expect(getBattleHint(state).message.length).toBeGreaterThan(0);
   });
+
+  it('exercises stage maps 1..10, all hint branches, enemy movement, and null storage', () => {
+    for (let stage = 1; stage <= 10; stage++) {
+      const s = createBattleState('1p', stage);
+      expect(s.grid.length).toBeGreaterThan(0);
+    }
+
+    const s2p = createBattleState('2p', 4);
+    expect(getBattleHint(s2p).title).toContain('2-Player');
+
+    s2p.players[0].stars = 3;
+    expect(getBattleHint(s2p).title).toContain('3-Star');
+
+    s2p.enemies.push({
+      uid: 901,
+      kind: 'armor',
+      x: 40,
+      y: 40,
+      dir: 'down',
+      hp: 4,
+      maxHp: 4,
+      bonus: false,
+      fireCooldown: 0.5,
+      turnTimer: 0,
+      treadPhase: 0,
+    });
+    expect(getBattleHint(s2p).title).toContain('Armored');
+
+    s2p.enemies[0].y = 400;
+    expect(getBattleHint(s2p).title).toContain('Eagle');
+
+    const sDefault = createBattleState('1p', 5);
+    sDefault.powerUps = [];
+    sDefault.enemies = [];
+    expect(getBattleHint(sDefault).title).toContain('Flashing');
+
+    // Step multiple frames to exercise enemy spawning, AI movement, and bullet collisions
+    let sim = createBattleState('1p', 6);
+    for (let i = 0; i < 60; i++) {
+      sim = stepBattle(
+        sim,
+        { p1: { dir: i % 2 === 0 ? 'up' : 'right', fire: i % 5 === 0 }, p2: { dir: null, fire: false } },
+        0.04,
+      );
+    }
+    expect(sim.enemies.length + sim.enemyQueue.length).toBeGreaterThan(0);
+
+    expect(loadBattleSave(null).highestStage).toBe(1);
+    expect(() =>
+      saveBattleData({ highScore: 20000, highestStage: 1, muted: false }, null),
+    ).not.toThrow();
+  });
 });
