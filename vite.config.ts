@@ -87,6 +87,9 @@ for (const slug of gameSlugs) {
 export default defineConfig({
   base: './',
   plugins: [react(), gamePublicAssetsPlugin(gameSlugs)],
+  resolve: {
+    dedupe: ['react', 'react-dom', 'three'],
+  },
   build: {
     rollupOptions: {
       input: {

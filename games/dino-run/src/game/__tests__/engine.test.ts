@@ -117,6 +117,7 @@ describe('Dino Run Engine', () => {
       {
         uid: 77,
         kind: 'pterodactyl',
+        label: 'Pterodactyl',
         x: DINO_X + 75,
         y: 120,
         width: 46,
@@ -137,5 +138,47 @@ describe('Dino Run Engine', () => {
     expect(blocked.status).toBe('gameover');
     const restarted = triggerJump(state, 5000 + RESTART_COOLDOWN_MS + 50);
     expect(restarted.status).toBe('running');
+  });
+
+  it('exercises obstacle spawning variants, airborne fast-fall, wrap-around, and null storage', () => {
+    let state = startDinoRun(createDinoState({ theme: 'math404' }));
+    state.score = 200;
+    state = triggerJump(state, 1000);
+    state = setDucking(state, true); // fast-fall while airborne
+
+    // Drive clouds, formulas, and obstacle spawning past wrap-around edges
+    state.clouds[0].x = -200;
+    state.formulas[0].x = -200;
+    state.spawnTimer = 0;
+    state = stepDino(state, 0.03, 1030, () => 0.9); // spawns flyingSign in math404
+    expect(state.obstacles.some((o) => o.kind === 'flyingSign')).toBe(true);
+
+    // Classic theme pterodactyl + cactus variants
+    let classic = startDinoRun(createDinoState({ theme: 'classic' }));
+    classic.score = 200;
+    classic.spawnTimer = 0;
+    classic = stepDino(classic, 0.03, 1030, () => 0.9);
+    expect(classic.obstacles.some((o) => o.kind === 'pterodactyl')).toBe(true);
+
+    state.spawnTimer = 0;
+    state = stepDino(state, 0.03, 1060, () => 0.72); // spawns matrix
+    expect(state.obstacles.some((o) => o.kind === 'matrix')).toBe(true);
+
+    state.spawnTimer = 0;
+    state = stepDino(state, 0.03, 1090, () => 0.45); // spawns integral
+    expect(state.obstacles.some((o) => o.kind === 'integral')).toBe(true);
+
+    // Passing obstacles increments obstaclesCleared; idle/gameover step clears soundQueue
+    for (const obs of state.obstacles) {
+      obs.x = DINO_X - obs.width - 5;
+    }
+    state = stepDino(state, 0.03, 1120, () => 0.1);
+    expect(state.obstaclesCleared).toBeGreaterThan(0);
+
+    const idleStep = stepDino(createDinoState(), 0.03, 1200);
+    expect(idleStep.soundQueue).toEqual([]);
+
+    expect(loadDinoSave(null).theme).toBe('classic');
+    expect(() => saveDinoData({ highScore: 0, theme: 'classic', muted: false }, null)).not.toThrow();
   });
 });

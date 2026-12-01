@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseBestMove, getTurnSequences } from '../ai';
+import { chooseBestMove, evaluateBoard, getTurnSequences } from '../ai';
 import { BOARD_SIZE } from '../constants';
 import {
   countPieces,
@@ -209,5 +209,36 @@ describe('Checkers rules & AI', () => {
     )!;
     tut = executeMove(tut, step3).state;
     expect(getCheckersTutorialProgress(tut)).toEqual({ step: 2, completed: true });
+  });
+
+  it('evaluates kings, edge pieces, and chooses AI moves across difficulties', () => {
+    const board = emptyBoard();
+    board[0][1] = { id: 1, player: 'red', isKing: true };
+    board[3][0] = { id: 2, player: 'red', isKing: false };
+    board[4][7] = { id: 3, player: 'black', isKing: true };
+    board[5][4] = { id: 4, player: 'black', isKing: false };
+
+    const redEval = evaluateBoard(board, 'red');
+    const blackEval = evaluateBoard(board, 'black');
+    expect(redEval).toBe(-blackEval);
+
+    // Easy difficulty with forgiving rng < 0.35 and tie-breaking rng
+    const easyPick = chooseBestMove(board, 'black', 'easy', null, () => 0.1);
+    expect(easyPick).not.toBeNull();
+    const hardPick = chooseBestMove(board, 'black', 'hard', null, () => 0.9);
+    expect(hardPick).not.toBeNull();
+
+    // No legal moves returns null
+    const empty = emptyBoard();
+    expect(chooseBestMove(empty, 'red', 'medium')).toBeNull();
+
+    // Null storage fallback
+    expect(loadSaveData(null).difficulty).toBe('medium');
+    expect(() =>
+      saveSaveData(
+        { wins: 0, losses: 0, muted: false, mode: 'vs-ai', difficulty: 'medium' },
+        null,
+      ),
+    ).not.toThrow();
   });
 });

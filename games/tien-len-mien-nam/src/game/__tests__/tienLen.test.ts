@@ -366,7 +366,7 @@ describe('Tiến Lên Miền Nam Engine', () => {
       expect(afterPlay.players[state.currentTurn].hand.length).toBeLessThan(
         state.players[state.currentTurn].hand.length,
       );
-      if (afterPlay.status === 'PLAYING' && afterPlay.players[afterPlay.currentTurn].isAI) {
+      if (afterPlay.status === 'PLAYING' && afterPlay.players[afterPlay.currentTurn].isAi) {
         const aiPick = chooseAiPlay(afterPlay, afterPlay.currentTurn);
         expect(aiPick === null || aiPick.cards.length > 0).toBe(true);
       }
@@ -394,5 +394,82 @@ describe('Tiến Lên Miền Nam Engine', () => {
       }),
     ).not.toThrow();
     delete (globalThis as unknown as { window?: unknown }).window;
+  });
+
+  it('exercises Southern AI lead/response heuristics, bomb cuts, and strategic passes', () => {
+    const base = createNewGame({ playerCount: 2, mode: 'vs-ai', rng: () => 0.35 });
+    // Free lead with a bomb (4-of-a-kind 6s), a pair of 7s, a single 2, and low cards
+    const aiHand = [
+      card('spades', 4),
+      card('clubs', 6),
+      card('diamonds', 6),
+      card('hearts', 6),
+      card('spades', 6),
+      card('spades', 7),
+      card('hearts', 7),
+      card('spades', 9),
+      card('hearts', 15),
+    ];
+    const oppHand = [
+      card('spades', 5),
+      card('clubs', 5),
+      card('diamonds', 8),
+      card('hearts', 8),
+      card('spades', 10),
+      card('clubs', 11),
+    ];
+    const freeLeadState = {
+      ...base,
+      currentTurn: 1,
+      currentCombo: null,
+      mustIncludeCardId: null,
+      players: [
+        { ...base.players[0], hand: oppHand },
+        { ...base.players[1], hand: aiHand },
+      ],
+    };
+    const leadPick = chooseAiPlay(freeLeadState, 1);
+    expect(leadPick).not.toBeNull();
+    expect(leadPick!.type).not.toBe('FOUR_OF_A_KIND');
+
+    // Responding to a single 2 with Tứ quý should cut it!
+    const cutTwoState = {
+      ...freeLeadState,
+      currentCombo: detectCombo([card('spades', 15)])!,
+    };
+    const cutPick = chooseAiPlay(cutTwoState, 1);
+    expect(cutPick?.type).toBe('FOUR_OF_A_KIND');
+
+    // Responding to a low single when only option is a bomb or 2 -> strategic pass
+    const strategicPassState = {
+      ...freeLeadState,
+      currentCombo: detectCombo([card('clubs', 4)])!,
+      players: [
+        { ...base.players[0], hand: oppHand },
+        {
+          ...base.players[1],
+          hand: [
+            card('spades', 4),
+            card('clubs', 6),
+            card('diamonds', 6),
+            card('hearts', 6),
+            card('spades', 6),
+            card('spades', 15),
+          ],
+        },
+      ],
+    };
+    expect(chooseAiPlay(strategicPassState, 1)).toBeNull();
+
+    // Full-hand combo wins immediately
+    const finishState = {
+      ...freeLeadState,
+      players: [
+        { ...base.players[0], hand: oppHand },
+        { ...base.players[1], hand: [card('spades', 8), card('hearts', 8)] },
+      ],
+    };
+    expect(chooseAiPlay(finishState, 1)?.cards).toHaveLength(2);
+    expect(chooseAiPlay(finishState, 99)).toBeNull();
   });
 });

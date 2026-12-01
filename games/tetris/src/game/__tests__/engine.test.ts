@@ -179,5 +179,43 @@ describe('Tetris engine', () => {
     // Hint finder returns a valid placement
     const hint = findBestPlacement(state);
     expect(hint === null || (hint.col >= -2 && hint.col < BOARD_COLS)).toBe(true);
+
+    // Lock delay locks piece when resting on floor via stepFrame
+    const sLock = createGameState(0, true, () => 0.5);
+    sLock.phase = 'PLAYING';
+    sLock.active = { type: 'O', rotation: 0, row: BOARD_ROWS - 2, col: 4 };
+    sLock.flashTimer = 0.05;
+    sLock.flashRows = [BOARD_ROWS - 1];
+    for (let i = 0; i < 40; i++) {
+      stepFrame(sLock, 0.03, () => 0.5);
+    }
+    expect(sLock.flashTimer).toBe(0);
+    expect(sLock.flashRows).toEqual([]);
+
+    // Step in GAME_OVER increments gameOverElapsedMs; READY is a no-op
+    const sReady = createGameState(0, true, () => 0.5);
+    stepFrame(sReady, 0.05);
+    sReady.phase = 'GAME_OVER';
+    stepFrame(sReady, 0.05);
+    expect(sReady.gameOverElapsedMs).toBeGreaterThan(0);
+
+    // Hold causing lock-out game over when top rows are blocked
+    const sTop = createGameState(0, true, () => 0.5);
+    sTop.phase = 'PLAYING';
+    for (let c = 0; c < BOARD_COLS; c++) {
+      sTop.board[0][c] = 'I';
+      sTop.board[1][c] = 'I';
+    }
+    expect(holdCurrentPiece(sTop)).toBe(true);
+    expect(sTop.phase).toBe('GAME_OVER');
+
+    // Null storage fallback
+    expect(loadSaveData(null).bestLevel).toBe(1);
+    expect(() =>
+      saveSaveData(
+        { highScore: 0, bestLines: 0, bestLevel: 1, muted: false, ghostEnabled: true },
+        null,
+      ),
+    ).not.toThrow();
   });
 });

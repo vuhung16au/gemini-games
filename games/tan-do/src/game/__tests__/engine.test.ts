@@ -290,4 +290,133 @@ describe('Tấn Đỡ (Bài Tấn) Engine', () => {
     expect(taken.table).toHaveLength(0);
     expect(taken.players[1].hand.some((x) => x.id === 'spades-14')).toBe(true);
   });
+
+  it('covers Tan Do hints across tutorial, attack pairs, defense trumps, and throw-in guards', () => {
+    const tut1 = createTutorialGame();
+    expect(getTanDoHint(tut1)?.action).toBe('ATTACK');
+
+    const tut2 = applyTutorialPlayerAction(tut1, { type: 'ATTACK', cardIds: ['spades-5'] })!;
+    expect(getTanDoHint(tut2)?.action).toBe('THROW_IN');
+
+    const tut3 = applyTutorialPlayerAction(tut2, { type: 'THROW_IN', cardIds: ['diamonds-8'] })!;
+    expect(getTanDoHint(tut3)?.action).toBe('DEFEND');
+
+    const base = createNewGame(2, 'ai', () => 0.3);
+    expect(getTanDoHint({ ...base, status: 'WON' })).toBeNull();
+
+    // Pair attack hint
+    const pairAttack: TanDoState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'ATTACK_OPEN',
+      activePlayerIndex: 0,
+      defenderIndex: 1,
+      players: [
+        { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('spades', 4), c('clubs', 4)] },
+        { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [c('spades', 9), c('clubs', 9), c('diamonds', 9)] },
+      ],
+    };
+    expect(getTanDoHint(pairAttack)?.cardIds).toHaveLength(2);
+
+    // Defend using trump card note
+    const trumpDef: TanDoState = {
+      ...pairAttack,
+      phase: 'DEFEND_OR_PASS',
+      activePlayerIndex: 1,
+      table: [{ attack: c('spades', 14), defense: null, attackedBy: 0 }],
+      players: [
+        pairAttack.players[0],
+        { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [c('hearts', 2)] },
+      ],
+    };
+    const trumpHint = getTanDoHint(trumpDef);
+    expect(trumpHint?.action).toBe('DEFEND');
+    expect(trumpHint?.messageVi).toContain('Chất Trưởng');
+
+    // Throw-in branches: limit reached, no match, save trump when noc > 0, and valid throw-in
+    const throwBase: TanDoState = {
+      ...pairAttack,
+      phase: 'THROW_IN',
+      table: [{ attack: c('spades', 6), defense: c('spades', 8), attackedBy: 0 }],
+      noc: [c('clubs', 10)],
+    };
+    expect(
+      getTanDoHint({
+        ...throwBase,
+        players: [
+          { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('hearts', 6)] },
+          { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [c('diamonds', 12)] },
+        ],
+      })?.action,
+    ).toBe('PASS');
+
+    expect(
+      getTanDoHint({
+        ...throwBase,
+        players: [
+          { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('clubs', 12)] },
+          { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [c('diamonds', 12), c('diamonds', 13)] },
+        ],
+      })?.action,
+    ).toBe('PASS');
+
+    expect(
+      getTanDoHint({
+        ...throwBase,
+        players: [
+          { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('clubs', 6)] },
+          { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [c('diamonds', 12), c('diamonds', 13)] },
+        ],
+      })?.action,
+    ).toBe('THROW_IN');
+
+    expect(
+      getTanDoHint({
+        ...throwBase,
+        players: [
+          { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('clubs', 6)] },
+          { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: true, hand: [] },
+        ],
+      })?.action,
+    ).toBe('PASS');
+
+    // AI defense restraint (avoid burning 2+ high trumps early) & AI throw-in
+    const aiThrow: TanDoState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'THROW_IN',
+      attackerIndex: 0,
+      defenderIndex: 1,
+      activePlayerIndex: 0,
+      noc: [c('clubs', 9)],
+      table: [{ attack: c('spades', 5), defense: c('spades', 7), attackedBy: 0 }],
+      players: [
+        { index: 0, nameVi: 'AI1', nameEn: 'AI1', isAI: true, hand: [c('diamonds', 5), c('clubs', 12)] },
+        { index: 1, nameVi: 'P2', nameEn: 'P2', isAI: false, hand: [c('spades', 10), c('clubs', 10), c('diamonds', 10)] },
+      ],
+    };
+    const thrown = chooseAIMove(aiThrow);
+    expect(thrown.table.length).toBe(2);
+
+    const aiRestraint: TanDoState = {
+      ...base,
+      trumpSuit: 'hearts',
+      phase: 'DEFEND_OR_PASS',
+      attackerIndex: 0,
+      defenderIndex: 1,
+      activePlayerIndex: 1,
+      noc: Array.from({ length: 12 }, (_, k) => c('clubs', ((k % 9) + 2) as 2)),
+      table: [
+        { attack: c('spades', 14), defense: null, attackedBy: 0 },
+        { attack: c('clubs', 14), defense: null, attackedBy: 0 },
+        { attack: c('diamonds', 14), defense: null, attackedBy: 0 },
+      ],
+      players: [
+        { index: 0, nameVi: 'P1', nameEn: 'P1', isAI: false, hand: [c('spades', 2)] },
+        { index: 1, nameVi: 'AI2', nameEn: 'AI2', isAI: true, hand: [c('hearts', 12), c('hearts', 13), c('hearts', 14)] },
+      ],
+    };
+    const restrained = chooseAIMove(aiRestraint);
+    expect(restrained.table).toHaveLength(0);
+  });
 });

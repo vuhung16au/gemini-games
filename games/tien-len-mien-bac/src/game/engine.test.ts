@@ -6,6 +6,7 @@ import {
   passTurn,
   playCards,
   revealHandoff,
+  toggleSortMode,
 } from './engine';
 import { getNorthernHint } from './hints';
 import { classifyNorthernCombo } from './rules';
@@ -197,7 +198,7 @@ describe('Tiến Lên Miền Bắc Engine, Hints, AI, Tutorial & Storage', () =>
   });
 
   it('handles passing tricks, round reset when all pass, and invalid play rejections', () => {
-    const state = createGameState(3, 'ai', 'suit', () => 0.25);
+    const state = createGameState(3, 'ai', 'combo', () => 0.25);
     expect(classifyNorthernCombo([card('spades', 5), card('clubs', 5)])?.type).toBe('PAIR');
 
     // Invalid empty play fails
@@ -213,7 +214,7 @@ describe('Tiến Lên Miền Bắc Engine, Hints, AI, Tutorial & Storage', () =>
       );
       expect(afterLead.played).toBe(true);
       let curr = afterLead.state;
-      for (let i = 0; i < 2 && curr.status === 'PLAYING'; i++) {
+      for (let i = 0; i < 2 && curr.status === 'playing'; i++) {
         const passed = passTurn(curr);
         if (passed.passed) curr = passed.state;
       }
@@ -253,5 +254,86 @@ describe('Tiến Lên Miền Bắc Engine, Hints, AI, Tutorial & Storage', () =>
       ),
     };
     expect(chooseAiAction(pairBeatState).action).toBe('play');
+
+    // Immediate AI win when entire hand forms a valid play
+    const aiWinState = {
+      ...pairBeatState,
+      tableCombo: null,
+      players: state.players.map((p, idx) =>
+        idx === 1 ? { ...p, hand: [card('spades', 7), card('clubs', 7)] } : p,
+      ),
+    };
+    const winPick = chooseAiAction(aiWinState);
+    expect(winPick.action).toBe('play');
+    if (winPick.action === 'play') {
+      expect(winPick.cardIds).toHaveLength(2);
+    }
+
+    // Chặt Heo with Tứ quý on a single 2
+    const chatHeoState = {
+      ...pairBeatState,
+      tableCombo: classifyNorthernCombo([card('hearts', 15)]),
+      players: state.players.map((p, idx) =>
+        idx === 1
+          ? {
+              ...p,
+              hand: [
+                card('spades', 6),
+                card('clubs', 6),
+                card('diamonds', 6),
+                card('hearts', 6),
+                card('spades', 9),
+              ],
+            }
+          : p,
+      ),
+    };
+    const chatPick = chooseAiAction(chatHeoState);
+    expect(chatPick.action).toBe('play');
+    if (chatPick.action === 'play') {
+      expect(chatPick.cardIds).toHaveLength(4);
+    }
+
+    // Strategic hold: save a 2 when table lead is < Jack and opponents have > 4 cards
+    const holdState = {
+      ...pairBeatState,
+      tableCombo: classifyNorthernCombo([card('spades', 5)]),
+      players: state.players.map((p, idx) =>
+        idx === 1
+          ? { ...p, hand: [card('spades', 3), card('clubs', 4), card('hearts', 6), card('spades', 15)] }
+          : { ...p, hand: Array.from({ length: 6 }, (_, k) => card('diamonds', (k + 3) as 3)) },
+      ),
+    };
+    expect(chooseAiAction(holdState).action).toBe('pass');
+
+    // Finished game returns pass for AI
+    expect(chooseAiAction({ ...aiWinState, status: 'finished' }).action).toBe('pass');
+
+    // Sort toggle, handoff reveal, free-lead pass guard, and Thối 2 deadlock resolution
+    const hotseat = createGameState(2, 'hotseat', 'rank', () => 0.3);
+    const toggled = toggleSortMode(hotseat);
+    expect(toggled.sortMode).toBe('combo');
+    expect(revealHandoff({ ...toggled, handoffRequired: true }).handoffRequired).toBe(false);
+    expect(revealHandoff({ ...toggled, handoffRequired: false }).handoffRequired).toBe(false);
+
+    // Passing on free lead fails gracefully
+    expect(passTurn(toggled).passed).toBe(false);
+
+    // Passing to reset trick when winner only holds 2s triggers Thối 2 loss
+    const thoi2State = {
+      ...pairBeatState,
+      players: [
+        { ...pairBeatState.players[0], hand: [card('spades', 15)], passed: false },
+        { ...pairBeatState.players[1], hand: [card('spades', 4), card('clubs', 5)], passed: false },
+        { ...pairBeatState.players[2], hand: [card('diamonds', 6)], passed: true },
+      ],
+      lastPlayerIndex: 0,
+      currentPlayerIndex: 1,
+      tableCombo: classifyNorthernCombo([card('clubs', 15)]),
+    };
+    const thoiRes = passTurn(thoi2State);
+    expect(thoiRes.passed).toBe(true);
+    expect(thoiRes.state.status).toBe('finished');
+    expect(thoiRes.state.winnerIndex).toBe(2);
   });
 });

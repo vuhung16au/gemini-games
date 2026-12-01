@@ -158,5 +158,33 @@ describe('engine & progression', () => {
     }
     expect(tut.pipes.length).toBeGreaterThan(0);
     expect(tut.pipes[0].gapHeight).toBe(190);
+
+    // Passing 2 pipes in tutorial completes tutorialCompleted
+    tut.pipes[0].x = tut.bird.x - 100;
+    tut.pipes.push({ id: 99, x: tut.bird.x - 100, gapY: 250, gapHeight: 190, passed: false });
+    stepFrame(tut, 0.02, () => 0.5);
+    expect(tut.score).toBeGreaterThanOrEqual(2);
+    expect(tut.tutorialCompleted).toBe(true);
+  });
+
+  it('triggers game over on pipe and ground collisions and handles null storage', () => {
+    const s1 = createInitialState(1);
+    flap(s1, () => 0.5);
+    s1.pipes.push({ id: 1, x: s1.bird.x - 10, gapY: 400, gapHeight: 100, passed: false });
+    s1.bird.y = 100;
+    s1.bird.vy = 0;
+    const hitPipe = stepFrame(s1, 0.016, () => 0.5);
+    expect(hitPipe.hit).toBe(true);
+    expect(s1.phase).toBe('GAME_OVER');
+
+    const s2 = createInitialState(0);
+    flap(s2, () => 0.5);
+    s2.bird.y = 5000;
+    const hitGround = stepFrame(s2, 0.016, () => 0.5);
+    expect(hitGround.hit).toBe(true);
+    expect(s2.phase).toBe('GAME_OVER');
+
+    expect(loadSaveData(null)).toEqual({ bestScore: 0, muted: false });
+    expect(() => saveSaveData({ bestScore: 3, muted: false }, null)).not.toThrow();
   });
 });
