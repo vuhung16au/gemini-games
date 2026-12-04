@@ -84,4 +84,26 @@ test.describe('Solitaire E2E', () => {
       page.getByRole('button', { name: /Unmute sound effects/i }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
+
+  test('ignores gameplay shortcuts while How to Play dialog is open and resumes after closing', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('moves-display')).toContainText('Moves: 0');
+
+    await page.getByRole('button', { name: /How to Play/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    // Press D (draw stock) and H (hint) behind the help dialog -> no effect
+    await page.keyboard.press('KeyD');
+    await page.keyboard.press('KeyH');
+    await expect(page.getByTestId('moves-display')).toContainText('Moves: 0');
+    await expect(page.getByTestId('guidance-banner')).toHaveCount(0);
+
+    // Close with Escape and verify D works again
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('KeyD');
+    await expect(page.getByTestId('moves-display')).toContainText('Moves: 1');
+  });
 });

@@ -8,8 +8,12 @@ export interface StorageLike {
 }
 
 function getDefaultStorage(): StorageLike | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  return window.localStorage;
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function saveGame(
@@ -95,6 +99,26 @@ export function loadGame(
         typeof parsed.lastSavedAt === 'number' && Number.isFinite(parsed.lastSavedAt)
           ? parsed.lastSavedAt
           : now,
+      pendingOffline:
+        parsed.pendingOffline &&
+        typeof parsed.pendingOffline === 'object' &&
+        typeof parsed.pendingOffline.coinsEarned === 'number' &&
+        Number.isFinite(parsed.pendingOffline.coinsEarned) &&
+        parsed.pendingOffline.coinsEarned > 0
+          ? {
+              elapsedSeconds: Math.max(
+                0,
+                Number(parsed.pendingOffline.elapsedSeconds) || 0,
+              ),
+              capped: Boolean(parsed.pendingOffline.capped),
+              coinsEarned: Math.max(0, parsed.pendingOffline.coinsEarned),
+              itemsSold: Math.max(0, Number(parsed.pendingOffline.itemsSold) || 0),
+              coinsPerSec: Math.max(
+                0,
+                Number(parsed.pendingOffline.coinsPerSec) || 0,
+              ),
+            }
+          : null,
     };
 
     return { state, fromSave: true };

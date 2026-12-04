@@ -77,5 +77,17 @@ describe('App root integration', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(screen.getByRole('heading', { name: 'Gemini 游戏中心' })).toBeTruthy();
+
+    act(() => {
+      window.location.hash = '#/play/%E0%A4%A';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(screen.getByRole('heading', { name: 'Gemini 游戏中心' })).toBeTruthy();
+  });
+
+  it('renders Dashboard without crashing when initial hash is malformed', () => {
+    window.location.hash = '#/play/%';
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Gemini Games' })).toBeTruthy();
   });
 });

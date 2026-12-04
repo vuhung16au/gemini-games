@@ -24,12 +24,25 @@ export function useGameEngine() {
   const initialLoadRef = useRef<{ state: GameState; offline: OfflineSummary | null } | null>(null);
   if (!initialLoadRef.current) {
     const now = Date.now();
-    const { state, fromSave } = loadGame(now);
-    let offline: OfflineSummary | null = null;
+    const { state: loadedState, fromSave } = loadGame(now);
+    let state = loadedState;
+    let offline: OfflineSummary | null = loadedState.pendingOffline ?? null;
     if (fromSave) {
-      const summary = calculateOfflineEarnings(state, now);
+      const summary = calculateOfflineEarnings(loadedState, now);
       if (summary.elapsedSeconds >= MIN_OFFLINE_MODAL_SECONDS && summary.coinsEarned > 0) {
-        offline = summary;
+        offline = offline
+          ? {
+              elapsedSeconds: offline.elapsedSeconds + summary.elapsedSeconds,
+              capped: offline.capped || summary.capped,
+              coinsEarned: offline.coinsEarned + summary.coinsEarned,
+              itemsSold: offline.itemsSold + summary.itemsSold,
+              coinsPerSec: summary.coinsPerSec || offline.coinsPerSec,
+            }
+          : summary;
+      }
+      if (offline) {
+        state = { ...loadedState, pendingOffline: offline, lastSavedAt: now };
+        saveGame(state, now);
       }
     }
     initialLoadRef.current = { state, offline };
@@ -158,24 +171,25 @@ export function useGameEngine() {
   }, []);
 
   const handleCollectOffline = useCallback(() => {
-    if (!offlineSummary) return;
-    const earned = offlineSummary.coinsEarned;
-    const sold = offlineSummary.itemsSold;
-    setState((prev) => {
-      const next: GameState = {
-        ...prev,
-        coins: prev.coins + earned,
-        totalCoinsEarned: prev.totalCoinsEarned + earned,
-        totalItemsSold: prev.totalItemsSold + sold,
-        lastSavedAt: Date.now(),
-      };
-      stateRef.current = next;
-      saveGame(next);
-      playCoinSound(prev.muted, true);
-      return next;
-    });
+    const pending = stateRef.current.pendingOffline;
+    if (!pending) return;
+    const earned = pending.coinsEarned;
+    const sold = pending.itemsSold;
+    const now = Date.now();
+    const next: GameState = {
+      ...stateRef.current,
+      coins: stateRef.current.coins + earned,
+      totalCoinsEarned: stateRef.current.totalCoinsEarned + earned,
+      totalItemsSold: stateRef.current.totalItemsSold + sold,
+      pendingOffline: null,
+      lastSavedAt: now,
+    };
+    stateRef.current = next;
+    saveGame(next, now);
+    playCoinSound(next.muted, true);
+    setState(next);
     setOfflineSummary(null);
-  }, [offlineSummary]);
+  }, []);
 
   const handleResetGame = useCallback(() => {
     resetSavedGame();

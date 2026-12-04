@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   HUB_TRANSLATIONS,
   LOCALE_OPTIONS,
@@ -184,6 +184,75 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
   }, [focusedIndex, visibleGames.length]);
 
+  const getGridCols = useCallback(() => {
+    if (gridRef.current) {
+      const cols = getComputedStyle(gridRef.current)
+        .gridTemplateColumns.trim()
+        .split(/\s+/)
+        .filter(Boolean).length;
+      if (cols > 0) return cols;
+    }
+    return window.innerWidth > 1024 ? 4 : window.innerWidth > 600 ? 2 : 1;
+  }, []);
+
+  const focusTileAt = useCallback((index: number) => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const tiles = grid.querySelectorAll<HTMLElement>('.game-tile');
+    const targetTile = tiles[index];
+    if (!targetTile) return;
+    const active = document.activeElement as HTMLElement | null;
+    const preferCover = active?.classList.contains('tile-cover-btn');
+    const targetBtn =
+      (preferCover
+        ? targetTile.querySelector<HTMLButtonElement>('.tile-cover-btn')
+        : targetTile.querySelector<HTMLButtonElement>('.tile-play-btn')) ??
+      targetTile.querySelector<HTMLButtonElement>('.tile-play-btn');
+    targetBtn?.focus();
+  }, []);
+
+  const handleGridKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || visibleGames.length === 0) {
+        return;
+      }
+
+      const activeTile = (document.activeElement as HTMLElement | null)?.closest(
+        '.game-tile',
+      );
+      const tiles = gridRef.current
+        ? Array.from(gridRef.current.querySelectorAll<HTMLElement>('.game-tile'))
+        : [];
+      const activeIdx = activeTile ? tiles.indexOf(activeTile as HTMLElement) : -1;
+      const baseIdx = activeIdx >= 0 ? activeIdx : focusedIndex;
+
+      let nextIndex: number | null = null;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nextIndex = baseIdx < 0 ? 0 : (baseIdx + 1) % visibleGames.length;
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        nextIndex =
+          baseIdx <= 0 ? visibleGames.length - 1 : baseIdx - 1;
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const cols = getGridCols();
+        nextIndex =
+          baseIdx < 0 ? 0 : Math.min(visibleGames.length - 1, baseIdx + cols);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const cols = getGridCols();
+        nextIndex = baseIdx < 0 ? 0 : Math.max(0, baseIdx - cols);
+      }
+
+      if (nextIndex !== null) {
+        setFocusedIndex(nextIndex);
+        focusTileAt(nextIndex);
+      }
+    },
+    [focusedIndex, focusTileAt, getGridCols, visibleGames.length],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -191,7 +260,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       const activeTag = document.activeElement?.tagName;
       const inSearch = document.activeElement === searchRef.current;
 
-      if (e.key === '/' && !inSearch) {
+      if (e.key === '/' && !inSearch && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
         e.preventDefault();
         searchRef.current?.focus();
         return;
@@ -200,61 +269,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
       if (e.key === 'Escape' && inSearch) {
         setQuery('');
         searchRef.current?.blur();
-        return;
-      }
-
-      if (
-        inSearch ||
-        activeTag === 'INPUT' ||
-        activeTag === 'TEXTAREA' ||
-        visibleGames.length === 0
-      ) {
-        return;
-      }
-
-      const getCols = () => {
-        if (gridRef.current) {
-          const cols = getComputedStyle(gridRef.current)
-            .gridTemplateColumns.trim()
-            .split(/\s+/).length;
-          if (cols > 0) return cols;
-        }
-        return window.innerWidth > 1024 ? 4 : window.innerWidth > 600 ? 2 : 1;
-      };
-
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        setFocusedIndex((prev) => (prev + 1) % visibleGames.length);
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setFocusedIndex((prev) =>
-          prev <= 0 ? visibleGames.length - 1 : prev - 1,
-        );
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        const cols = getCols();
-        setFocusedIndex((prev) =>
-          prev < 0 ? 0 : Math.min(visibleGames.length - 1, prev + cols),
-        );
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        const cols = getCols();
-        setFocusedIndex((prev) => (prev < 0 ? 0 : Math.max(0, prev - cols)));
-      } else if (
-        e.key === 'Enter' &&
-        focusedIndex >= 0 &&
-        focusedIndex < visibleGames.length &&
-        activeTag !== 'BUTTON' &&
-        activeTag !== 'A'
-      ) {
-        e.preventDefault();
-        onSelectGame(visibleGames[focusedIndex]);
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusedIndex, onSelectGame, visibleGames]);
+  }, []);
 
   return (
     <div className="hub-page">
@@ -394,6 +414,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
           ref={gridRef}
           className="games-grid"
           aria-label={t.gamesGridAriaLabel}
+          onKeyDown={handleGridKeyDown}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setFocusedIndex(-1);
+            }
+          }}
         >
           {visibleGames.map((game, idx) => {
             const isFav = favorites.includes(game.slug);
@@ -405,6 +431,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 key={game.slug}
                 className={`game-tile game-card ${isFocused ? 'is-focused' : ''}`}
                 data-game-slug={game.slug}
+                onFocus={() => setFocusedIndex(idx)}
               >
                 <div className="tile-cover-wrap">
                   <button

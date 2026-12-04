@@ -13,7 +13,12 @@ import {
 
 function parseSlugFromHash(hash: string): string | null {
   const match = hash.match(/^#\/play\/([^/?#]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 export const App: React.FC = () => {

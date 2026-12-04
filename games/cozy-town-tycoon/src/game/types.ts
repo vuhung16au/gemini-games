@@ -61,6 +61,8 @@ export interface GameState {
   staff: Record<StaffId, number>;
   muted: boolean;
   lastSavedAt: number;
+  /** Uncollected offline earnings persisted across reloads until claimed */
+  pendingOffline?: OfflineSummary | null;
 }
 
 export interface OfflineSummary {

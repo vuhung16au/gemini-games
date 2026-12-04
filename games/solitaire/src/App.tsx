@@ -302,7 +302,10 @@ export const App: React.FC = () => {
         setSelected(null);
         setHint(null);
         setShowHelp(false);
-      } else if (e.code === 'KeyD') {
+        return;
+      }
+      if (showHelp) return;
+      if (e.code === 'KeyD') {
         handleDrawStock();
       } else if (e.code === 'KeyH') {
         handleHint();
@@ -314,7 +317,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleDrawStock, handleHint, handleTogglePause, handleUndo]);
+  }, [handleDrawStock, handleHint, handleTogglePause, handleUndo, showHelp]);
 
   return (
     <main className="solitaire-page">

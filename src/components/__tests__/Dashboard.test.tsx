@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from '../Dashboard';
 import { GAMES } from '../../registry/games';
@@ -98,16 +98,41 @@ describe('Dashboard component', () => {
     expect(search.value).toBe('');
     expect(document.activeElement).not.toBe(search);
 
-    // Arrow navigation + Enter launches selected game
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    fireEvent.keyDown(window, { key: 'ArrowDown' });
-    fireEvent.keyDown(window, { key: 'ArrowUp' });
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    fireEvent.keyDown(window, { key: 'Enter' });
+    // Focus a tile's Play button, navigate with Arrow keys, and verify DOM focus + highlight + Enter agree
+    const tiles = document.querySelectorAll<HTMLElement>('.game-tile');
+    const firstPlayBtn = tiles[0].querySelector<HTMLButtonElement>('.tile-play-btn')!;
+    act(() => {
+      firstPlayBtn.focus();
+    });
+    expect(tiles[0].classList.contains('is-focused')).toBe(true);
+
+    fireEvent.keyDown(firstPlayBtn, { key: 'ArrowRight' });
+    const secondPlayBtn = tiles[1].querySelector<HTMLButtonElement>('.tile-play-btn')!;
+    expect(document.activeElement).toBe(secondPlayBtn);
+    expect(tiles[1].classList.contains('is-focused')).toBe(true);
+
+    fireEvent.keyDown(secondPlayBtn, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(firstPlayBtn);
+    fireEvent.keyDown(firstPlayBtn, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(secondPlayBtn);
+
+    // Pressing Enter (native button click on focused Play button) launches the highlighted game
+    fireEvent.click(document.activeElement!);
     expect(props.onSelectGame).toHaveBeenCalledWith(
-      expect.objectContaining({ slug: '1024' }),
+      expect.objectContaining({ slug: 'battle-city' }),
     );
+
+    // Arrow keys on unrelated controls (e.g. theme toggle) do not move grid focus
+    const themeToggle = screen.getByTestId('theme-toggle');
+    act(() => {
+      themeToggle.focus();
+    });
+    const arrowEvt = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    themeToggle.dispatchEvent(arrowEvt);
+    expect(arrowEvt.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(themeToggle);
   });
 
   it('renders external project and author links with localized labels', () => {

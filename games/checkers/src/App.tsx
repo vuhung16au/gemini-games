@@ -257,10 +257,15 @@ export const App: React.FC = () => {
     persistSave({ ...saveData, muted: nextMuted });
   }, [persistSave, saveData]);
 
-  // Keyboard shortcuts: Z Undo, H Hint
+  // Keyboard shortcuts: Z Undo, H Hint (gated when Help modal is open)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.code === 'Escape' && showHelp) {
+        setShowHelp(false);
+        return;
+      }
+      if (showHelp) return;
       if (e.code === 'KeyZ') {
         handleUndo();
       } else if (e.code === 'KeyH') {
@@ -269,7 +274,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleHint, handleUndo]);
+  }, [handleHint, handleUndo, showHelp]);
 
   const tutorialProgress = isTutorial
     ? getCheckersTutorialProgress(gameState)

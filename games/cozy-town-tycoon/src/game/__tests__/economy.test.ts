@@ -14,7 +14,7 @@ import {
   unlockProduct,
 } from '../economy';
 import { getNextActionHint } from '../hints';
-import { loadGame, saveGame, StorageLike } from '../storage';
+import { loadGame, resetSavedGame, saveGame, StorageLike } from '../storage';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -199,5 +199,31 @@ describe('Cozy Town Tycoon Economy & Progression', () => {
     );
     const sanitized = loadGame(9000, storage);
     expect(sanitized.state.activeProduct).toBe('bread');
+  });
+
+  it('safely handles a throwing window.localStorage getter on load, save, and reset', () => {
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const fakeWindow = {};
+    Object.defineProperty(fakeWindow, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError: storage blocked');
+      },
+    });
+    (globalThis as { window?: unknown }).window = fakeWindow;
+    try {
+      const loaded = loadGame(5000);
+      expect(loaded.fromSave).toBe(false);
+      expect(loaded.state.coins).toBe(0);
+
+      expect(() => saveGame(loaded.state, 6000)).not.toThrow();
+      expect(() => resetSavedGame()).not.toThrow();
+    } finally {
+      if (origWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = origWindow;
+      }
+    }
   });
 });

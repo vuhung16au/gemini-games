@@ -27,26 +27,48 @@ export function getMinesweeperHint(state: MinesweeperState): MinesweeperHint | n
 
     if (hiddenUnflagged.length === 0) continue;
 
+    const wrongFlag = flagged.find((n) => !n.hasMine);
+
     // All adjacent mines are already flagged -> safe to chord/reveal
     if (flagged.length === cell.adjacentMines) {
-      const safe = hiddenUnflagged[0];
-      return {
-        row: safe.row,
-        col: safe.col,
-        action: 'reveal',
-        message: `Cell (${cell.row + 1}, ${cell.col + 1}) has all ${cell.adjacentMines} mine(s) flagged — (${safe.row + 1}, ${safe.col + 1}) is safe to reveal!`,
-      };
+      if (wrongFlag) {
+        return {
+          row: wrongFlag.row,
+          col: wrongFlag.col,
+          action: 'flag',
+          message: `Flag at (${wrongFlag.row + 1}, ${wrongFlag.col + 1}) may be incorrect — remove it before revealing around (${cell.row + 1}, ${cell.col + 1}).`,
+        };
+      }
+      const safe = hiddenUnflagged.find((n) => !n.hasMine);
+      if (safe) {
+        return {
+          row: safe.row,
+          col: safe.col,
+          action: 'reveal',
+          message: `Cell (${cell.row + 1}, ${cell.col + 1}) has all ${cell.adjacentMines} mine(s) flagged — (${safe.row + 1}, ${safe.col + 1}) is safe to reveal!`,
+        };
+      }
     }
 
     // Remaining unflagged neighbors must all be mines
     if (flagged.length + hiddenUnflagged.length === cell.adjacentMines) {
-      const mine = hiddenUnflagged[0];
-      return {
-        row: mine.row,
-        col: mine.col,
-        action: 'flag',
-        message: `All remaining neighbors of (${cell.row + 1}, ${cell.col + 1}) are mines — flag (${mine.row + 1}, ${mine.col + 1})!`,
-      };
+      if (wrongFlag) {
+        return {
+          row: wrongFlag.row,
+          col: wrongFlag.col,
+          action: 'flag',
+          message: `Flag at (${wrongFlag.row + 1}, ${wrongFlag.col + 1}) may be incorrect — check (${cell.row + 1}, ${cell.col + 1})'s neighbors.`,
+        };
+      }
+      const mine = hiddenUnflagged.find((n) => n.hasMine);
+      if (mine) {
+        return {
+          row: mine.row,
+          col: mine.col,
+          action: 'flag',
+          message: `All remaining neighbors of (${cell.row + 1}, ${cell.col + 1}) are mines — flag (${mine.row + 1}, ${mine.col + 1})!`,
+        };
+      }
     }
   }
 

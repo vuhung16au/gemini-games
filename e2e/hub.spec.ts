@@ -258,8 +258,12 @@ test.describe('Unified Gemini Games Hub E2E', () => {
       'true',
     );
 
-    // Keyboard navigation: ArrowRight selects first tile, Enter launches 1024
+    // Keyboard navigation: focus first tile, ArrowRight -> Battle City, ArrowLeft -> 1024, Enter launches 1024
+    await page.locator('.game-tile').nth(0).locator('.tile-play-btn').focus();
     await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.game-tile').nth(1)).toHaveClass(/is-focused/);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.game-tile').nth(0)).toHaveClass(/is-focused/);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#\/play\/1024$/);
 
@@ -368,6 +372,18 @@ test.describe('Unified Gemini Games Hub E2E', () => {
     await page.goto('/#/play/does-not-exist');
     await expect(page.getByRole('heading', { name: 'Gemini Games' })).toBeVisible();
     await expect(page.locator('.game-tile')).toHaveCount(16);
+
+    await page.goto('/#/play/%E0%A4%A');
+    await expect(page.getByRole('heading', { name: 'Gemini Games' })).toBeVisible();
+    await expect(page.locator('.game-tile')).toHaveCount(16);
+
+    // Keyboard grid navigation: focus first Play button, arrow to next tile, press Enter -> opens highlighted game
+    const firstPlayBtn = page.locator('.game-tile').nth(0).locator('.tile-play-btn');
+    await firstPlayBtn.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.game-tile').nth(1)).toHaveClass(/is-focused/);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/play\/battle-city$/);
 
     expect(errors).toEqual([]);
   });

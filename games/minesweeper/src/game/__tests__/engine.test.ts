@@ -149,7 +149,7 @@ describe('Minesweeper Engine', () => {
     }
     expect(getMinesweeperHint(s4)).toBeNull();
 
-    // 5. Won/lost status returns null hint; chord on wrong flag explodes
+    // 5. Won/lost status returns null hint; wrong flag never recommends revealing a mine
     const s5 = createMinesweeperState(clampCustomConfig(3, 3, 1));
     s5.status = 'playing';
     s5.minesPlaced = true;
@@ -157,6 +157,16 @@ describe('Minesweeper Engine', () => {
     s5.cells[1].revealed = true;
     s5.cells[1].adjacentMines = 1;
     s5.cells[2].flagged = true; // wrong flag!
+    const wrongFlagHint = getMinesweeperHint(s5);
+    expect(wrongFlagHint).not.toBeNull();
+    if (wrongFlagHint?.action === 'reveal') {
+      const target = s5.cells[wrongFlagHint.row * 3 + wrongFlagHint.col];
+      expect(target.hasMine).toBe(false);
+    } else {
+      expect(wrongFlagHint?.action).toBe('flag');
+      expect(wrongFlagHint?.row).toBe(s5.cells[2].row);
+      expect(wrongFlagHint?.col).toBe(s5.cells[2].col);
+    }
     const chordBoom = chordCell(s5, 0, 1);
     expect(chordBoom.exploded).toBe(true);
     expect(chordBoom.state.status).toBe('lost');

@@ -80,4 +80,31 @@ test.describe('Checkers E2E', () => {
       page.getByRole('button', { name: /Unmute sound effects/i }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
+
+  test('ignores gameplay shortcuts (Z/H) while How to Play dialog is open and resumes after closing', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('tab', { name: '2 Players' }).click();
+
+    // Make a move so Undo is available
+    await page.locator('[data-row="5"][data-col="0"]').click();
+    await page.locator('[data-row="4"][data-col="1"]').click();
+    await expect(page.getByTestId('turn-indicator')).toHaveText("Black's Turn");
+
+    // Open How to Play
+    await page.getByRole('button', { name: /How to Play/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    // Z (Undo) and H (Hint) must not act behind the dialog
+    await page.keyboard.press('KeyZ');
+    await page.keyboard.press('KeyH');
+    await expect(page.getByTestId('turn-indicator')).toHaveText("Black's Turn");
+
+    // Close dialog with Escape, then Z undoes the move
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('KeyZ');
+    await expect(page.getByTestId('turn-indicator')).toHaveText("Red's Turn");
+  });
 });
