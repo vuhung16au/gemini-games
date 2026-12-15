@@ -10,7 +10,12 @@ export type ObstacleKind =
   | 'sigma'
   | 'integral'
   | 'matrix'
-  | 'flyingSign';
+  | 'flyingSign'
+  | 'double_integral'
+  | 'pi_tower'
+  | 'pythagoras_prism'
+  | 'abs_bars'
+  | 'sine_wave';
 
 export interface DinoObstacle {
   uid: number;
@@ -37,7 +42,7 @@ export interface FloatingFormula {
   speedFactor: number;
 }
 
-export type DinoSoundEvent = 'jump' | 'milestone' | 'crash';
+export type DinoSoundEvent = 'jump' | 'double_jump' | 'milestone' | 'crash';
 
 export interface DinoState {
   status: GameStatus;
@@ -46,6 +51,7 @@ export interface DinoState {
   dinoY: number;
   dinoVy: number;
   isGrounded: boolean;
+  jumpsRemaining: number;
   isDucking: boolean;
   speed: number;
   score: number;
@@ -59,6 +65,7 @@ export interface DinoState {
   gameOverAt: number;
   obstaclesCleared: number;
   hasJumped: boolean;
+  hasDoubleJumped: boolean;
   hasDuckedOrFastFell: boolean;
   obstacles: DinoObstacle[];
   clouds: CloudEntity[];

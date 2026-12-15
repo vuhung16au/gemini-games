@@ -6,12 +6,14 @@ import {
   DINO_STANDING_HEIGHT,
   DINO_STANDING_WIDTH,
   DINO_X,
+  DOUBLE_JUMP_VELOCITY,
   FAST_FALL_GRAVITY,
   GRAVITY,
   GROUND_Y,
   HSC_FORMULAS,
   JUMP_VELOCITY,
   LOGICAL_WIDTH,
+  MAX_JUMPS,
   MAX_SPEED,
   RESTART_COOLDOWN_MS,
   SPEED_INCREMENT,
@@ -19,19 +21,21 @@ import {
 } from './constants';
 import type { DinoObstacle, DinoState, DinoTheme } from './types';
 
+const GROUND_TICK_COUNT = Math.ceil(LOGICAL_WIDTH / 38) + 2;
+
 function makeClouds() {
   return [
-    { x: 120, y: 42, width: 46, speedFactor: 0.14 },
-    { x: 340, y: 28, width: 54, speedFactor: 0.11 },
-    { x: 520, y: 54, width: 42, speedFactor: 0.17 },
+    { x: 140, y: 52, width: 52, speedFactor: 0.14 },
+    { x: 420, y: 34, width: 62, speedFactor: 0.11 },
+    { x: 740, y: 68, width: 48, speedFactor: 0.17 },
   ];
 }
 
 function makeFormulas() {
   return [
-    { x: 110, y: 38, text: HSC_FORMULAS[0], speedFactor: 0.14 },
-    { x: 330, y: 26, text: HSC_FORMULAS[1], speedFactor: 0.11 },
-    { x: 510, y: 50, text: HSC_FORMULAS[2], speedFactor: 0.17 },
+    { x: 130, y: 46, text: HSC_FORMULAS[0], speedFactor: 0.14 },
+    { x: 430, y: 32, text: HSC_FORMULAS[1], speedFactor: 0.11 },
+    { x: 730, y: 62, text: HSC_FORMULAS[2], speedFactor: 0.17 },
   ];
 }
 
@@ -49,6 +53,7 @@ export function createDinoState(options?: {
     dinoY: GROUND_Y - DINO_STANDING_HEIGHT,
     dinoVy: 0,
     isGrounded: true,
+    jumpsRemaining: MAX_JUMPS,
     isDucking: false,
     speed: isTutorial ? TUTORIAL_SPEED : BASE_SPEED,
     score: 0,
@@ -62,11 +67,12 @@ export function createDinoState(options?: {
     gameOverAt: 0,
     obstaclesCleared: 0,
     hasJumped: false,
+    hasDoubleJumped: false,
     hasDuckedOrFastFell: false,
     obstacles: [],
     clouds: makeClouds(),
     formulas: makeFormulas(),
-    groundTicks: Array.from({ length: 18 }, (_, i) => i * 38),
+    groundTicks: Array.from({ length: GROUND_TICK_COUNT }, (_, i) => i * 38),
     crashQuip: CRASH_QUIPS[0],
     nextUid: 1,
     soundQueue: [],
@@ -94,6 +100,7 @@ export function triggerJump(prev: DinoState, nowMs: number): DinoState {
       ...started,
       dinoVy: JUMP_VELOCITY,
       isGrounded: false,
+      jumpsRemaining: MAX_JUMPS - 1,
       hasJumped: true,
       soundQueue: ['jump'],
     };
@@ -106,6 +113,7 @@ export function triggerJump(prev: DinoState, nowMs: number): DinoState {
       ...restarted,
       dinoVy: JUMP_VELOCITY,
       isGrounded: false,
+      jumpsRemaining: MAX_JUMPS - 1,
       hasJumped: true,
       soundQueue: ['jump'],
     };
@@ -116,9 +124,21 @@ export function triggerJump(prev: DinoState, nowMs: number): DinoState {
       ...prev,
       dinoVy: JUMP_VELOCITY,
       isGrounded: false,
+      jumpsRemaining: MAX_JUMPS - 1,
       isDucking: false,
       hasJumped: true,
       soundQueue: ['jump'],
+    };
+  }
+
+  if (prev.status === 'running' && !prev.isGrounded && prev.jumpsRemaining > 0) {
+    return {
+      ...prev,
+      dinoVy: DOUBLE_JUMP_VELOCITY,
+      jumpsRemaining: prev.jumpsRemaining - 1,
+      isDucking: false,
+      hasDoubleJumped: true,
+      soundQueue: ['double_jump'],
     };
   }
 
@@ -216,8 +236,8 @@ function spawnObstacle(state: DinoState, rollA: number, rollB: number): DinoObst
   }
 
   // 404 Math Proof Runner obstacles
-  if (state.score >= 180 && rollA > 0.72) {
-    const heights = [GROUND_Y - 28, GROUND_Y - 50, GROUND_Y - 70];
+  if (state.score >= 180 && rollA > 0.85) {
+    const heights = [GROUND_Y - 28, GROUND_Y - 50, GROUND_Y - 72];
     const labels = ['−', '÷0', '−x'];
     return {
       uid,
@@ -227,6 +247,19 @@ function spawnObstacle(state: DinoState, rollA: number, rollB: number): DinoObst
       y: heights[Math.floor(rollB * heights.length) % heights.length],
       width: 34,
       height: 22,
+      passed: false,
+    };
+  }
+  if (state.score >= 120 && rollA > 0.78) {
+    const heights = [GROUND_Y - 54, GROUND_Y - 92];
+    return {
+      uid,
+      kind: 'sine_wave',
+      label: 'sin(x)',
+      x: LOGICAL_WIDTH + 20,
+      y: heights[Math.floor(rollB * heights.length) % heights.length],
+      width: 52,
+      height: 28,
       passed: false,
     };
   }
@@ -240,6 +273,54 @@ function spawnObstacle(state: DinoState, rollA: number, rollB: number): DinoObst
       y: GROUND_Y - 32,
       width: 50,
       height: 32,
+      passed: false,
+    };
+  }
+  if (state.score >= 80 && rollA > 0.58) {
+    if (rollB >= 0.5) {
+      return {
+        uid,
+        kind: 'double_integral',
+        label: '∬',
+        x: LOGICAL_WIDTH + 20,
+        y: GROUND_Y - 116,
+        width: 34,
+        height: 116,
+        passed: false,
+      };
+    }
+    return {
+      uid,
+      kind: 'pi_tower',
+      label: 'πⁿ',
+      x: LOGICAL_WIDTH + 20,
+      y: GROUND_Y - 124,
+      width: 38,
+      height: 124,
+      passed: false,
+    };
+  }
+  if (state.score >= 80 && rollA > 0.50) {
+    if (rollB >= 0.5) {
+      return {
+        uid,
+        kind: 'pythagoras_prism',
+        label: 'a²+b²=c²',
+        x: LOGICAL_WIDTH + 20,
+        y: GROUND_Y - 114,
+        width: 56,
+        height: 114,
+        passed: false,
+      };
+    }
+    return {
+      uid,
+      kind: 'abs_bars',
+      label: '| x |',
+      x: LOGICAL_WIDTH + 20,
+      y: GROUND_Y - 112,
+      width: 36,
+      height: 112,
       passed: false,
     };
   }
@@ -310,6 +391,7 @@ export function stepDino(
       state.dinoY = groundTop;
       state.dinoVy = 0;
       state.isGrounded = true;
+      state.jumpsRemaining = MAX_JUMPS;
     }
   } else {
     state.dinoY = groundTop;
@@ -319,7 +401,7 @@ export function stepDino(
   for (let i = 0; i < state.groundTicks.length; i++) {
     state.groundTicks[i] -= state.speed * dt;
     if (state.groundTicks[i] < -12) {
-      state.groundTicks[i] += 18 * 38;
+      state.groundTicks[i] += GROUND_TICK_COUNT * 38;
     }
   }
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DINO_X, GROUND_Y, RESTART_COOLDOWN_MS } from '../constants';
+import {
+  DINO_X,
+  DOUBLE_JUMP_VELOCITY,
+  formatHexScore,
+  GROUND_Y,
+  MAX_JUMPS,
+  RESTART_COOLDOWN_MS,
+} from '../constants';
 import {
   createDinoState,
   setDucking,
@@ -180,5 +187,88 @@ describe('Dino Run Engine', () => {
 
     expect(loadDinoSave(null).theme).toBe('classic');
     expect(() => saveDinoData({ highScore: 0, theme: 'classic', muted: false }, null)).not.toThrow();
+  });
+
+  it('formats HI scores in hexadecimal with 0x prefix', () => {
+    expect(formatHexScore(0)).toBe('0x00000');
+    expect(formatHexScore(862)).toBe('0x0035E');
+    expect(formatHexScore(1420.9)).toBe('0x0058C');
+    expect(formatHexScore(-10)).toBe('0x00000');
+  });
+
+  it('supports double jump mid-air, blocks triple jump, and resets jumps on landing', () => {
+    let state = startDinoRun(createDinoState({ theme: 'classic' }));
+    expect(state.jumpsRemaining).toBe(MAX_JUMPS);
+
+    // First jump
+    state = triggerJump(state, 1000);
+    expect(state.isGrounded).toBe(false);
+    expect(state.jumpsRemaining).toBe(1);
+    expect(state.soundQueue).toEqual(['jump']);
+
+    // Step slightly upward, then trigger double jump
+    state = stepDino(state, 0.05, 1050, () => 0.5);
+    state = triggerJump(state, 1050);
+    expect(state.dinoVy).toBe(DOUBLE_JUMP_VELOCITY);
+    expect(state.jumpsRemaining).toBe(0);
+    expect(state.hasDoubleJumped).toBe(true);
+    expect(state.soundQueue).toEqual(['double_jump']);
+
+    // Third jump attempt in mid-air after a frame is ignored
+    state = stepDino(state, 0.016, 1066, () => 0.5);
+    const prevVy = state.dinoVy;
+    state = triggerJump(state, 1080);
+    expect(state.dinoVy).toBe(prevVy);
+    expect(state.soundQueue).toEqual([]);
+
+    // Step until grounded
+    for (let i = 0; i < 80; i++) {
+      state = stepDino(state, 0.03, 1100 + i * 30, () => 0.5);
+    }
+    expect(state.isGrounded).toBe(true);
+    expect(state.jumpsRemaining).toBe(MAX_JUMPS);
+  });
+
+  it('spawns new 404 Math obstacles and returns double-jump hint for tall towers', () => {
+    let state = startDinoRun(createDinoState({ theme: 'math404' }));
+    state.score = 150;
+
+    // sine_wave (rollA > 0.78, <= 0.85)
+    state.spawnTimer = 0;
+    state = stepDino(state, 0.03, 1030, () => 0.81);
+    expect(state.obstacles.some((o) => o.kind === 'sine_wave')).toBe(true);
+
+    // double_integral (0.58 < rollA <= 0.68, rollB >= 0.5)
+    state.obstacles = [];
+    state.spawnTimer = 0;
+    const seq1 = [0.62, 0.7];
+    let i1 = 0;
+    state = stepDino(state, 0.03, 1060, () => seq1[i1++ % seq1.length]);
+    expect(state.obstacles.some((o) => o.kind === 'double_integral')).toBe(true);
+    expect(getDinoHint(state).title).toContain('Double Jump');
+
+    // pi_tower (0.58 < rollA <= 0.68, rollB < 0.5)
+    state.obstacles = [];
+    state.spawnTimer = 0;
+    const seq2 = [0.62, 0.2];
+    let i2 = 0;
+    state = stepDino(state, 0.03, 1090, () => seq2[i2++ % seq2.length]);
+    expect(state.obstacles.some((o) => o.kind === 'pi_tower')).toBe(true);
+
+    // pythagoras_prism (0.50 < rollA <= 0.58, rollB >= 0.5)
+    state.obstacles = [];
+    state.spawnTimer = 0;
+    const seq3 = [0.54, 0.8];
+    let i3 = 0;
+    state = stepDino(state, 0.03, 1120, () => seq3[i3++ % seq3.length]);
+    expect(state.obstacles.some((o) => o.kind === 'pythagoras_prism')).toBe(true);
+
+    // abs_bars (0.50 < rollA <= 0.58, rollB < 0.5)
+    state.obstacles = [];
+    state.spawnTimer = 0;
+    const seq4 = [0.54, 0.1];
+    let i4 = 0;
+    state = stepDino(state, 0.03, 1150, () => seq4[i4++ % seq4.length]);
+    expect(state.obstacles.some((o) => o.kind === 'abs_bars')).toBe(true);
   });
 });

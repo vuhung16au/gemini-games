@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sfx } from './audio/sfx';
 import { HowToPlayModal } from './components/HowToPlayModal';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './game/constants';
+import { formatHexScore, LOGICAL_HEIGHT, LOGICAL_WIDTH } from './game/constants';
 import {
   createDinoState,
   setDucking,
@@ -21,6 +21,7 @@ export const App: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [showTimingHint, setShowTimingHint] = useState(false);
   const [activeHint, setActiveHint] = useState<DinoHint | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [dinoState, setDinoState] = useState<DinoState>(() =>
     createDinoState({ highScore: initialSave.highScore, theme: initialSave.theme }),
@@ -29,6 +30,7 @@ export const App: React.FC = () => {
   const stateRef = useRef(dinoState);
   stateRef.current = dinoState;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     sfx.setMuted(muted);
@@ -73,6 +75,43 @@ export const App: React.FC = () => {
     setDinoState(next);
   }, []);
 
+  const toggleFullscreen = useCallback(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    if (document.fullscreenElement) {
+      if (typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {
+          setIsFullscreen(false);
+        });
+      } else {
+        setIsFullscreen(false);
+      }
+      return;
+    }
+
+    if (typeof el.requestFullscreen === 'function') {
+      void el
+        .requestFullscreen()
+        .then(() => {
+          setIsFullscreen(true);
+        })
+        .catch(() => {
+          setIsFullscreen((v) => !v);
+        });
+    } else {
+      setIsFullscreen((v) => !v);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
   // Keyboard bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -86,7 +125,13 @@ export const App: React.FC = () => {
         handleJump();
       } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         handleDuck(true);
+      } else if (e.code === 'KeyF') {
+        toggleFullscreen();
       } else if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (e.code === 'Escape' && isFullscreen && !document.fullscreenElement) {
+          setIsFullscreen(false);
+          return;
+        }
         if (helpOpen) {
           setHelpOpen(false);
           return;
@@ -123,7 +168,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [handleDuck, handleJump, helpOpen]);
+  }, [handleDuck, handleJump, helpOpen, isFullscreen, toggleFullscreen]);
 
   // RAF loop
   useEffect(() => {
@@ -231,6 +276,19 @@ export const App: React.FC = () => {
 
           <button
             type="button"
+            className={`dino-pill-btn ${isFullscreen ? 'active' : ''}`}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            aria-pressed={isFullscreen}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFullscreen();
+            }}
+          >
+            {isFullscreen ? '⛶ Exit' : '⛶ Fullscreen'}
+          </button>
+
+          <button
+            type="button"
             className="dino-pill-btn"
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
             aria-pressed={muted}
@@ -274,12 +332,25 @@ export const App: React.FC = () => {
       )}
 
       <main className="dino-stage-wrap">
-        <div className="dino-card">
+        <div ref={cardRef} className={`dino-card ${isFullscreen ? 'is-fullscreen' : ''}`}>
           <div className="dino-status-strip">
             <span className="dino-badge-404">ERR_INTERNET_DISCONNECTED · 404</span>
             <div className="dino-score-readout" data-testid="score-readout">
-              <span>HI {String(dinoState.highScore).padStart(5, '0')}</span>
+              <span>HI {formatHexScore(dinoState.highScore)}</span>
               <strong>{String(Math.floor(dinoState.score)).padStart(5, '0')}</strong>
+              {isFullscreen && (
+                <button
+                  type="button"
+                  className="dino-pill-btn active"
+                  aria-label="Exit fullscreen"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFullscreen();
+                  }}
+                >
+                  ⛶ Exit
+                </button>
+              )}
             </div>
           </div>
 

@@ -1,6 +1,8 @@
 import { THEME_COLORS } from '../../../../styles/theme';
 import {
   DINO_X,
+  DOUBLE_JUMP_OBSTACLE_MIN_HEIGHT,
+  formatHexScore,
   GROUND_Y,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -262,7 +264,84 @@ function drawObstacle(
     return;
   }
 
-  ctx.fillStyle = obs.kind === 'integral' ? accent : fg;
+  if (obs.kind === 'sine_wave') {
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.roundRect(x, y, obs.width, obs.height, 8);
+    ctx.fill();
+    ctx.strokeStyle = danger;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let dx = 5; dx <= obs.width - 5; dx += 2) {
+      const phase = ((dx - 5) / (obs.width - 10)) * Math.PI * 2 + (animFrame === 0 ? 0 : Math.PI);
+      const sy = y + obs.height / 2 + Math.sin(phase) * 6;
+      if (dx === 5) ctx.moveTo(x + dx, sy);
+      else ctx.lineTo(x + dx, sy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = white;
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(obs.label, x + obs.width / 2, y - 4);
+    return;
+  }
+
+  if (obs.kind === 'pythagoras_prism') {
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(x, y + obs.height);
+    ctx.lineTo(x + obs.width, y + obs.height);
+    ctx.lineTo(x + obs.width, y);
+    ctx.closePath();
+    ctx.fill();
+    // Right-angle marker
+    ctx.strokeStyle = white;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + obs.width - 12, y + obs.height - 12, 10, 10);
+    ctx.fillStyle = white;
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('a²+b²', x + obs.width * 0.62, y + obs.height - 22);
+    ctx.fillText('=c²', x + obs.width * 0.66, y + obs.height - 10);
+    return;
+  }
+
+  if (obs.kind === 'abs_bars') {
+    ctx.fillStyle = fg;
+    ctx.fillRect(x, y, 7, obs.height);
+    ctx.fillRect(x + obs.width - 7, y, 7, obs.height);
+    ctx.fillStyle = danger;
+    ctx.fillRect(x + 7, y + Math.floor(obs.height * 0.42), obs.width - 14, 24);
+    ctx.fillStyle = white;
+    ctx.font = 'bold 16px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('x', x + obs.width / 2, y + Math.floor(obs.height * 0.42) + 12);
+    ctx.textBaseline = 'alphabetic';
+    return;
+  }
+
+  if (obs.kind === 'pi_tower') {
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.roundRect(x, y, obs.width, obs.height, 5);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 2, y + 2, obs.width - 4, obs.height - 4);
+    ctx.fillStyle = white;
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('πⁿ', x + obs.width / 2, y + 36);
+    ctx.fillRect(x + 6, y + 52, obs.width - 12, 2);
+    ctx.font = 'bold 15px Georgia, serif';
+    ctx.fillText('∞', x + obs.width / 2, y + 78);
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillText('2×JUMP', x + obs.width / 2, y + obs.height - 10);
+    return;
+  }
+
+  ctx.fillStyle = obs.kind === 'integral' || obs.kind === 'double_integral' ? accent : fg;
   ctx.beginPath();
   ctx.roundRect(x, y, obs.width, obs.height, 4);
   ctx.fill();
@@ -273,10 +352,16 @@ function drawObstacle(
   ctx.font =
     obs.kind === 'matrix'
       ? 'bold 12px ui-monospace, monospace'
-      : 'bold 18px Georgia, serif';
+      : obs.kind === 'double_integral'
+        ? 'bold 24px Georgia, serif'
+        : 'bold 18px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(obs.label, x + obs.width / 2, y + obs.height / 2 + 1);
+  if (obs.kind === 'double_integral') {
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillText('dx dy', x + obs.width / 2, y + obs.height - 14);
+  }
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -371,13 +456,19 @@ export function renderDinoCanvas(
 
   // Visual timing hint marker when Hint is active
   if (showTimingHint && state.status === 'running') {
-    const nextObs = state.obstacles.find((o) => o.x + o.width > DINO_X && o.x < DINO_X + 190);
+    const nextObs = state.obstacles.find((o) => o.x + o.width > DINO_X && o.x < DINO_X + 220);
     if (nextObs) {
-      const isHigh = (nextObs.kind === 'pterodactyl' || nextObs.kind === 'flyingSign') && nextObs.y < 145;
+      const isHigh =
+        (nextObs.kind === 'pterodactyl' ||
+          nextObs.kind === 'flyingSign' ||
+          nextObs.kind === 'sine_wave') &&
+        nextObs.y < GROUND_Y - 37;
+      const needsDoubleJump = nextObs.height >= DOUBLE_JUMP_OBSTACLE_MIN_HEIGHT;
       ctx.fillStyle = danger;
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isHigh ? 'DUCK ↓' : 'JUMP ↑', DINO_X + 20, state.dinoY - 12);
+      const label = needsDoubleJump ? 'DOUBLE JUMP ↑↑' : isHigh ? 'DUCK ↓' : 'JUMP ↑';
+      ctx.fillText(label, DINO_X + 20, state.dinoY - 12);
     }
   }
 
@@ -401,6 +492,13 @@ export function renderDinoCanvas(
     }
   }
 
+  if (!state.isGrounded && state.jumpsRemaining === 0 && state.status === 'running') {
+    // Subtle air-puff indicator for active double jump
+    ctx.fillStyle = muted;
+    ctx.fillRect(DINO_X + 6, Math.round(state.dinoY + 46), 10, 3);
+    ctx.fillRect(DINO_X + 20, Math.round(state.dinoY + 48), 8, 3);
+  }
+
   drawSprite(ctx, dinoGrid, DINO_X, state.dinoY, dinoColor);
   if (state.theme === 'math404') {
     drawGradCap(ctx, capX, capY, fg, danger);
@@ -411,7 +509,7 @@ export function renderDinoCanvas(
   ctx.textAlign = 'right';
   if (state.highScore > 0) {
     ctx.fillStyle = muted;
-    ctx.fillText(`HI ${formatScore(state.highScore)}`, LOGICAL_WIDTH - 86, 26);
+    ctx.fillText(`HI ${formatHexScore(state.highScore)}`, LOGICAL_WIDTH - 92, 26);
   }
   ctx.fillStyle = state.milestoneFlashTimer > 0 ? danger : accent;
   ctx.fillText(formatScore(state.score), LOGICAL_WIDTH - 16, 26);

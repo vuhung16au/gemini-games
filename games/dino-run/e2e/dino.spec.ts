@@ -13,15 +13,33 @@ test.describe('Dino Run E2E', () => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: 'Dino Run' })).toBeVisible();
-    await expect(page.locator('canvas.dino-canvas')).toBeVisible();
+    const canvas = page.locator('canvas.dino-canvas');
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveAttribute('width', '960');
+    await expect(canvas).toHaveAttribute('height', '320');
     await expect(page.getByTestId('idle-overlay')).toBeVisible();
+    await expect(page.getByTestId('score-readout')).toContainText('HI 0x00000');
 
+    // Jump & double jump via Space
     await page.keyboard.press('Space');
     await expect(page.getByTestId('idle-overlay')).toBeHidden();
+    await page.waitForTimeout(80);
+    await page.keyboard.press('Space');
 
     await page.waitForTimeout(300);
     const scoreText = await page.getByTestId('score-readout').innerText();
     expect(scoreText).not.toContain('00000\n00000');
+
+    // Toggle fullscreen via F shortcut and exit via in-card Exit button
+    await page.keyboard.press('KeyF');
+    const exitFsButton = page.locator('.dino-status-strip').getByRole('button', { name: 'Exit fullscreen' });
+    await expect(exitFsButton).toBeVisible();
+    await exitFsButton.click();
+    await expect(exitFsButton).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Enter fullscreen' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
 
     // Switch to 404 Math theme
     await page.getByRole('button', { name: /404 Math/i }).click();

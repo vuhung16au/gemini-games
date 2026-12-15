@@ -36,6 +36,9 @@ class DinoAudio {
     for (const ev of events) {
       if (ev === 'jump') {
         this.tone(520, 0.08, 'square', now);
+      } else if (ev === 'double_jump') {
+        this.tone(660, 0.06, 'square', now);
+        this.tone(940, 0.08, 'square', now + 0.05);
       } else if (ev === 'milestone') {
         this.tone(740, 0.07, 'square', now);
         this.tone(980, 0.12, 'square', now + 0.08);

@@ -115,7 +115,7 @@ body,
 }
 
 .dino-card {
-  width: min(96vw, 760px);
+  width: min(96vw, 1080px);
   background: var(--color-bookwhite);
   border: 2px solid var(--color-deepcharcoal);
   border-radius: 14px;
@@ -124,6 +124,29 @@ body,
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
+}
+
+.dino-card:fullscreen,
+.dino-card.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+  border: none;
+  z-index: 40;
+  justify-content: center;
+  padding: 1rem 1.5rem;
+  box-sizing: border-box;
+}
+
+.dino-card:fullscreen .dino-canvas-wrap,
+.dino-card.is-fullscreen .dino-canvas-wrap {
+  max-height: calc(100dvh - 130px);
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
 }
 
 .dino-status-strip {
@@ -152,7 +175,7 @@ body,
 .dino-canvas-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 640 / 220;
+  aspect-ratio: 960 / 320;
   border: 2px solid var(--color-warmstone);
   border-radius: 10px;
   overflow: hidden;
